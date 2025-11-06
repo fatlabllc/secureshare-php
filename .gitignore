@@ -1,5 +1,8 @@
 # SecureShare .gitignore
 
+# Development/AI assistant files
+CLAUDE.md
+
 # Configuration files (contains encryption key - NEVER commit!)
 secureshare/config.php
 
