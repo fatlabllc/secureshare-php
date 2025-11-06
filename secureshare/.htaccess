@@ -1,0 +1,127 @@
+# SecureShare - Apache Configuration
+#
+# Enables pretty URLs and provides security hardening.
+# Requires Apache mod_rewrite to be enabled.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Set the base path (adjust if installed in a subdirectory)
+    # Example: If installed at http://example.com/secret/, use: RewriteBase /secret/
+    RewriteBase /secureshare/
+
+    # Redirect all requests to router.php (except actual files/directories)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ router.php [L,QSA]
+
+    # Prevent direct access to PHP files (except router.php and index.php)
+    RewriteCond %{REQUEST_URI} !^/secureshare/(router\.php|index\.php)$
+    RewriteCond %{REQUEST_URI} \.php$
+    RewriteRule .* - [F,L]
+</IfModule>
+
+# Set router.php as directory index
+<IfModule mod_dir.c>
+    DirectoryIndex router.php index.php
+</IfModule>
+
+# Security Headers
+<IfModule mod_headers.c>
+    # Prevent clickjacking attacks
+    Header always set X-Frame-Options "DENY"
+
+    # Prevent MIME type sniffing
+    Header always set X-Content-Type-Options "nosniff"
+
+    # Enable XSS protection (for older browsers)
+    Header always set X-XSS-Protection "1; mode=block"
+
+    # Referrer policy - don't leak URLs to external sites
+    Header always set Referrer-Policy "no-referrer"
+
+    # Content Security Policy (adjust as needed)
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none';"
+
+    # Enable HSTS (uncomment after testing HTTPS works correctly)
+    # Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+
+    # Remove server signature
+    Header always unset X-Powered-By
+    Header always unset Server
+</IfModule>
+
+# Hide server signature
+ServerSignature Off
+
+# Disable directory browsing
+Options -Indexes
+
+# Prevent access to hidden files (except .well-known for Let's Encrypt)
+<FilesMatch "^\.(?!well-known)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order deny,allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Protect config.php from web access
+<FilesMatch "^config\.php$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order deny,allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Protect sensitive files
+<FilesMatch "\.(md|ini|log|bak|backup|old|dist|example)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order deny,allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# PHP Security Settings (if php_flag is available)
+<IfModule mod_php7.c>
+    php_flag display_errors Off
+    php_flag log_errors On
+    php_flag expose_php Off
+</IfModule>
+
+# Enable compression for text files
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json
+</IfModule>
+
+# Enable caching for static assets
+<IfModule mod_expires.c>
+    ExpiresActive On
+
+    # CSS and JavaScript
+    ExpiresByType text/css "access plus 1 month"
+    ExpiresByType application/javascript "access plus 1 month"
+
+    # Images
+    ExpiresByType image/png "access plus 1 year"
+    ExpiresByType image/jpeg "access plus 1 year"
+    ExpiresByType image/gif "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType image/x-icon "access plus 1 year"
+
+    # Fonts
+    ExpiresByType font/ttf "access plus 1 year"
+    ExpiresByType font/woff "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+</IfModule>
+
+# UTF-8 encoding
+AddDefaultCharset UTF-8

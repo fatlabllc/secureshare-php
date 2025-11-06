@@ -1,0 +1,78 @@
+# SecureShare .gitignore
+
+# Configuration files (contains encryption key - NEVER commit!)
+secureshare/config.php
+
+# Docker files (contain local paths and personal configurations)
+docker-compose.yml
+Dockerfile
+
+# Storage files (contains encrypted secrets and rate limit data)
+secureshare/storage/secrets.json
+secureshare/storage/rate_limits.json
+
+# Backup files
+*.backup
+*.bak
+*.old
+*.orig
+*.swp
+*.swo
+*~
+
+# Log files
+*.log
+error.log
+access.log
+
+# OS-specific files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# IDE and editor files
+.vscode/
+.idea/
+.claude/
+*.sublime-project
+*.sublime-workspace
+.project
+.settings/
+.buildpath
+nbproject/
+
+# Composer (if ever added in future)
+/vendor/
+composer.lock
+
+# NPM (if ever added in future)
+node_modules/
+package-lock.json
+npm-debug.log
+yarn-error.log
+
+# Temporary files
+tmp/
+temp/
+cache/
+*.tmp
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Archives
+*.zip
+*.tar
+*.tar.gz
+*.rar
+
+# Testing
+tests/coverage/
+.phpunit.result.cache
