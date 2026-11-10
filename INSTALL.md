@@ -9,8 +9,9 @@ Complete installation instructions for SecureShare on various platforms and conf
 3. [Configuration](#configuration)
 4. [Web Server Setup](#web-server-setup)
 5. [Security Hardening](#security-hardening)
-6. [Troubleshooting](#troubleshooting)
-7. [Upgrading](#upgrading)
+6. [API (Optional)](#api-optional)
+7. [Troubleshooting](#troubleshooting)
+8. [Upgrading](#upgrading)
 
 ## Requirements
 
@@ -370,6 +371,39 @@ sudo ufw enable
 sudo apt install fail2ban
 ```
 
+## API (Optional)
+
+SecureShare can expose a token-protected endpoint, `POST /api/create`, for creating secrets from scripts and other tools. It is disabled until you set a token.
+
+### Step 1: Generate a token
+
+```bash
+php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
+```
+
+### Step 2: Add it to config.php
+
+```php
+define('API_TOKEN', 'your-generated-token');
+```
+
+The token must be at least 32 characters. Leave it empty (`''`) to keep the API off; the endpoint then returns 404.
+
+### Step 3: Test it
+
+```bash
+curl -X POST https://example.com/secureshare/api/create \
+  -H "Authorization: Bearer your-generated-token" \
+  -H "Content-Type: application/json" \
+  -d '{"secret": "test secret"}'
+```
+
+A successful call returns `{"success": true, "url": "...", "expires": "..."}`, the same as the web form. A missing or wrong token returns 401. Requests with a valid token skip the per-IP rate limit.
+
+### Authorization header on Apache
+
+Under PHP-FPM or CGI, Apache often drops the `Authorization` header. The bundled `.htaccess` passes it through, and SecureShare also reads `REDIRECT_HTTP_AUTHORIZATION`. If you get 401 with the correct token, confirm `mod_rewrite` is enabled and `.htaccess` is being read (`AllowOverride All`). Nginx passes the header by default.
+
 ## Troubleshooting
 
 ### Issue: "Encryption key not set" Error
@@ -460,6 +494,10 @@ diff config.php config-sample.php
 
 # 5. Test in staging environment first!
 ```
+
+### Upgrading to 1.1.0
+
+Version 1.1.0 adds the optional API. No changes are required: a `config.php` without `API_TOKEN` keeps the API disabled. To enable it, add `define('API_TOKEN', '...');` (see [API (Optional)](#api-optional)) and update `APP_VERSION` to `'1.1.0'` in your `config.php` so the footer shows the new version. Also copy the new `.htaccess`, which passes the `Authorization` header through to PHP.
 
 ### Breaking Changes
 

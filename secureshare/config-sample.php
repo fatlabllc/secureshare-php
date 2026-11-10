@@ -10,7 +10,7 @@
 // APPLICATION VERSION
 // ============================================================================
 
-define('APP_VERSION', '1.0.0');
+define('APP_VERSION', '1.1.0');
 
 // ============================================================================
 // ENCRYPTION SETTINGS
@@ -94,6 +94,25 @@ define('RATE_LIMIT_MAX', 5);
 define('RATE_LIMIT_WINDOW', 3600);
 
 // ============================================================================
+// API SETTINGS
+// ============================================================================
+
+/**
+ * API Token (optional)
+ * Enables the authenticated create endpoint: POST {APP_URL}/api/create
+ * Requests must send the header "Authorization: Bearer <token>".
+ * Requests with a valid token are not subject to the per-IP rate limit.
+ *
+ * Leave empty ('') to disable the API. The endpoint then returns 404.
+ *
+ * To generate a secure token (must be at least 32 characters), run:
+ *   php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
+ *
+ * Keep this token private. Anyone who has it can create secrets without limits.
+ */
+define('API_TOKEN', '');
+
+// ============================================================================
 // APPLICATION SETTINGS
 // ============================================================================
 
@@ -155,6 +174,10 @@ if (ENCRYPTION_KEY === 'your-secure-encryption-key-here-change-this') {
 
 if (strlen(ENCRYPTION_KEY) < 32) {
     die('ERROR: ENCRYPTION_KEY must be at least 32 characters long for security.');
+}
+
+if (API_TOKEN !== '' && strlen(API_TOKEN) < 32) {
+    die('ERROR: API_TOKEN must be at least 32 characters long, or empty to disable the API.');
 }
 
 if (!is_dir(STORAGE_DIR)) {

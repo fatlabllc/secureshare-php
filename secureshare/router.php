@@ -3,7 +3,8 @@
  * SecureShare - Main Router
  *
  * Routes all requests to appropriate handlers.
- * Handles secret creation (POST /create) and viewing (GET /view/{token}).
+ * Handles secret creation (POST /create), viewing (GET /view/{token}),
+ * and the optional token-protected API (POST /api/create).
  *
  * @package SecureShare
  * @author  FatLab
@@ -42,6 +43,10 @@ if (empty($path)) {
     // Handle secret creation (AJAX request)
     handleCreate();
 
+} elseif ($path === 'api/create' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Token-protected API endpoint (disabled unless API_TOKEN is set)
+    handleApiCreate();
+
 } elseif (preg_match('#^view/([a-f0-9]{32})$#i', $path, $matches)) {
     // View secret page
     $token = $matches[1];
@@ -63,25 +68,16 @@ if (empty($path)) {
 function handleCreate() {
     header('Content-Type: application/json');
 
-    // Check if secret was provided
-    if (!isset($_POST['secret']) || empty(trim($_POST['secret']))) {
+    $error = validateSecret($_POST['secret'] ?? null);
+    if ($error !== null) {
         http_response_code(400);
         echo json_encode([
-            'error' => 'No secret provided'
+            'error' => $error
         ]);
         return;
     }
 
     $secret = trim($_POST['secret']);
-
-    // Validate size
-    if (!Storage::validateSize($secret)) {
-        http_response_code(400);
-        echo json_encode([
-            'error' => 'Secret is too large (max ' . number_format(MAX_SECRET_SIZE) . ' characters)'
-        ]);
-        return;
-    }
 
     // Check rate limit
     $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
@@ -93,6 +89,82 @@ function handleCreate() {
         return;
     }
 
+    createSecretAndRespond($secret);
+}
+
+/**
+ * Handle secret creation via the token-protected API
+ *
+ * Requires "Authorization: Bearer <API_TOKEN>" and a JSON body of
+ * {"secret": "..."}. A valid token bypasses the per-IP rate limit.
+ * Returns 404 when API_TOKEN is empty or not defined.
+ *
+ * @return void Outputs JSON and exits
+ */
+function handleApiCreate() {
+    if (!isApiEnabled()) {
+        show404();
+    }
+
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+
+    if (!isValidApiToken(getAuthorizationHeader())) {
+        http_response_code(401);
+        header('WWW-Authenticate: Bearer');
+        echo json_encode([
+            'error' => 'Unauthorized'
+        ]);
+        return;
+    }
+
+    $data = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($data)) {
+        http_response_code(400);
+        echo json_encode([
+            'error' => 'Request body must be JSON, for example {"secret": "..."}'
+        ]);
+        return;
+    }
+
+    $error = validateSecret($data['secret'] ?? null);
+    if ($error !== null) {
+        http_response_code(400);
+        echo json_encode([
+            'error' => $error
+        ]);
+        return;
+    }
+
+    createSecretAndRespond(trim($data['secret']));
+}
+
+/**
+ * Validate a submitted secret (shared by the form and the API)
+ *
+ * @param mixed $value Raw submitted value
+ * @return string|null Error message, or null if valid
+ */
+function validateSecret($value) {
+    if (!is_string($value) || empty(trim($value))) {
+        return 'No secret provided';
+    }
+
+    if (!Storage::validateSize(trim($value))) {
+        return 'Secret is too large (max ' . number_format(MAX_SECRET_SIZE) . ' characters)';
+    }
+
+    return null;
+}
+
+/**
+ * Encrypt, store, and output the JSON response for a new secret
+ * (shared by the form and the API)
+ *
+ * @param string $secret Validated, trimmed secret
+ * @return void Outputs JSON
+ */
+function createSecretAndRespond($secret) {
     try {
         // Encrypt the secret
         $encryptionResult = Encryption::encrypt($secret);
@@ -127,6 +199,57 @@ function handleCreate() {
             'error' => 'An error occurred while creating the secret. Please try again.'
         ]);
     }
+}
+
+/**
+ * Whether the API is enabled
+ *
+ * Config files from before v1.1.0 do not define API_TOKEN; treat that as off.
+ *
+ * @return bool
+ */
+function isApiEnabled() {
+    return defined('API_TOKEN') && is_string(API_TOKEN) && API_TOKEN !== '';
+}
+
+/**
+ * Read the Authorization header
+ *
+ * Apache often strips it before PHP sees it (CGI/FastCGI), so also check
+ * REDIRECT_HTTP_AUTHORIZATION, which the .htaccess rewrite rule sets.
+ *
+ * @return string Header value, or empty string
+ */
+function getAuthorizationHeader() {
+    foreach (['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION'] as $key) {
+        if (!empty($_SERVER[$key])) {
+            return $_SERVER[$key];
+        }
+    }
+
+    if (function_exists('getallheaders')) {
+        foreach (getallheaders() as $name => $value) {
+            if (strcasecmp($name, 'Authorization') === 0) {
+                return $value;
+            }
+        }
+    }
+
+    return '';
+}
+
+/**
+ * Check a "Bearer <token>" header against API_TOKEN in constant time
+ *
+ * @param string $header Authorization header value
+ * @return bool
+ */
+function isValidApiToken($header) {
+    if (!preg_match('/^Bearer\s+(\S+)$/i', trim($header), $matches)) {
+        return false;
+    }
+
+    return hash_equals((string) API_TOKEN, $matches[1]);
 }
 
 /**

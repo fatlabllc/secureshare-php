@@ -120,6 +120,59 @@ sudo systemctl restart apache2
 
 ---
 
+## 🔌 API
+
+SecureShare includes an optional, token-protected endpoint for creating secrets from scripts, CLIs, and ticketing tools. It is **off by default** and the public form is unchanged.
+
+### Enable the API
+
+Generate a token and set `API_TOKEN` in `config.php`:
+
+```bash
+php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
+```
+
+```php
+define('API_TOKEN', 'your-generated-token');
+```
+
+Leave `API_TOKEN` empty (or undefined, as in configs from before v1.1.0) and the endpoint returns 404.
+
+### Create a secret
+
+```bash
+curl -X POST https://example.com/secureshare/api/create \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"secret": "my-database-password"}'
+```
+
+Response (same shape as the web form):
+
+```json
+{
+  "success": true,
+  "url": "https://example.com/secureshare/view/3d22d182ab4f3b5e8a351f6e0b9085c9",
+  "token": "3d22d182ab4f3b5e8a351f6e0b9085c9",
+  "expires": "2026-11-11T13:02:49-05:00",
+  "expires_human": "November 11, 2026 at 1:02 PM EST"
+}
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200` | Secret created |
+| `400` | Missing or empty secret, secret too large, or body is not JSON |
+| `401` | Missing or invalid token |
+| `404` | API disabled (`API_TOKEN` is empty) |
+
+Notes:
+- Requests with a valid token are **not** subject to the per-IP rate limit, so keep the token private.
+- The token is compared in constant time (`hash_equals`). All API responses send `Cache-Control: no-store`.
+- Always call the API over HTTPS.
+
+---
+
 ## ⚙️ Configuration
 
 All configuration is done in `config.php`. Key settings:
@@ -133,6 +186,9 @@ define('MAX_SECRET_SIZE', 2000);    // Maximum secret size in characters
 // Rate Limiting
 define('RATE_LIMIT_MAX', 5);        // Max secrets per hour per IP
 define('RATE_LIMIT_WINDOW', 3600);  // 1 hour (in seconds)
+
+// API (optional)
+define('API_TOKEN', '');           // Empty disables the API. See the API section.
 
 // Application
 define('APP_NAME', 'SecureShare');
@@ -306,7 +362,8 @@ chown www-data:www-data storage
 - [ ] **Database storage option** - MySQL/PostgreSQL for high-volume deployments
 - [ ] **Email notifications** - Alert when secret is viewed
 - [ ] **Audit logging** - Track secret access for compliance
-- [ ] **API access** - Programmatic secret creation/retrieval
+- [x] **API access** - Token-protected secret creation (v1.1.0, see [API](#-api))
+- [ ] **API retrieval** - Programmatic secret retrieval
 - [ ] **WordPress plugin** - Native WordPress integration ⭐ (In active development)
 - [ ] **Docker image** - Pre-configured container for easy deployment
 - [ ] **Multi-language support** - Internationalization (i18n)

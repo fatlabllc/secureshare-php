@@ -10,6 +10,11 @@
     # Example: If installed at http://example.com/secret/, use: RewriteBase /secret/
     RewriteBase /secureshare/
 
+    # Pass the Authorization header through to PHP (used by the API).
+    # Apache drops it under CGI/FastCGI; PHP then sees REDIRECT_HTTP_AUTHORIZATION.
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
     # Redirect all requests to router.php (except actual files/directories)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
